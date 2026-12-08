@@ -101,8 +101,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
 .li:last-child{border-bottom:0}
 .li .m{color:var(--muted);font-size:13px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:560px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.med-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:560px){.med-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tabla-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+input,select,textarea{min-width:0;max-width:100%;box-sizing:border-box}
 .ed-ex{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
 .ed-ex input,.ed-ex select{background:var(--bg)}
 .ed-nums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
@@ -1257,7 +1262,7 @@ function medidasHTML(){
   const M=[...D.medidas].sort((a,b)=>a.fecha<b.fecha?-1:1), first=M[0], last=M[M.length-1];
   let h=`<div class="card"><div class="h2">Medidas corporales</div>
     <div class="note" style="margin-bottom:10px">Mídete cada 4 semanas, por la mañana, con cinta métrica y sin apretar. Si ganas músculo, verás subir cadera, muslo y brazo antes que en la báscula. Haz también 3 fotos (frente, lado y espalda) con la misma luz y guárdalas en un álbum del iPhone.</div>
-    <div class="grid3"><label class="f">Fecha<input type="date" id="m-fecha" value="${hoy()}"></label>
+    <div class="med-grid"><label class="f">Fecha<input type="date" id="m-fecha" value="${hoy()}"></label>
     ${MEDIDAS.map(([k,l,d])=>`<label class="f">${l} (cm)<input type="number" inputmode="decimal" step="0.1" id="m-${k}" placeholder="${last&&last[k]!=null?fmtKg(last[k]):d}"></label>`).join("")}</div>
     <button class="btn pri" id="m-save" style="margin-top:10px">Guardar medidas</button>`;
   if(M.length){
@@ -1267,9 +1272,9 @@ function medidasHTML(){
       const bueno=objKey()==="perder"?dlt<=0:(k==="cintura"?dlt<=0:dlt>=0);
       return `<div class="kpi"><div class="k">${l}</div><div class="v">${fmtKg(z)} cm</div><div class="d ${vals.length>1?(bueno?"up":"down"):""}">${vals.length>1?(dlt>0?"+":"")+fmtKg(dlt)+" cm desde "+fmtF(vals[0].fecha):"primera medida"}</div></div>`;}).join("")}</div>
       ${M.length>1?`<div class="chart-box" style="margin-top:12px"><canvas id="c-m"></canvas></div>`:""}
-      <table style="margin-top:10px"><thead><tr><th>Fecha</th>${MEDIDAS.map(([k,l])=>`<th class="n">${l.split(" ")[0]}</th>`).join("")}<th></th></tr></thead><tbody>
+      <div class="tabla-scroll"><table style="margin-top:10px"><thead><tr><th>Fecha</th>${MEDIDAS.map(([k,l])=>`<th class="n">${l.split(" ")[0]}</th>`).join("")}<th></th></tr></thead><tbody>
       ${[...M].reverse().map(m=>`<tr><td>${fmtF(m.fecha)}</td>${MEDIDAS.map(([k])=>`<td class="n">${m[k]!=null?fmtKg(m[k]):"–"}</td>`).join("")}<td class="n"><button class="btn danger sm" data-delm="${esc(m.fecha)}">✕</button></td></tr>`).join("")}
-      </tbody></table>`;
+      </tbody></table></div>`;
   }
   return h+`</div>`;
 }
