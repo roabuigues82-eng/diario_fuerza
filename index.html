@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Diario de Fuerza · Volumen</title>
+<title>RoBalance</title>
 <meta name="theme-color" content="#0e1011">
 <meta name="description" content="Diario de entrenamiento Full Body: pesos, progreso, calorías, actividad y peso corporal.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="RoBalance">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -147,7 +148,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <div class="wrap">
   <header>
     <div>
-      <h1>Diario de <span>Fuerza</span></h1>
+      <h1><span>Ro</span>Balance</h1>
       <div class="sub" id="sub">Full Body · L / X / V · Fase de volumen</div>
     </div>
     <div id="status" class="chip">Cargando…</div>
@@ -1484,7 +1485,7 @@ function cerrarLogin(){ $("#login").classList.remove("show"); document.body.styl
 function renderLogin(){
   const m=lgModo, titulos={entrar:"Entrar",crear:"Crear cuenta",olvido:"Recuperar contraseña",nueva:"Nueva contraseña"};
   const prev=id=>{ const el=$(id); return el?esc(el.value):""; }, pv1=prev("#lg-pass"), pv2=prev("#lg-pass2");
-  let h=`<div class="lg-logo">Diario de <span>Fuerza</span></div><div class="lg-sub">${m==="crear"?"Crea tu cuenta para empezar":m==="olvido"?"Te enviaremos un email para cambiarla":m==="nueva"?"Escribe tu nueva contraseña":"Tu entrenamiento, tu comida y tu progreso"}</div>`;
+  let h=`<img src="icon.svg" alt="" width="84" height="84" style="display:block;margin:0 auto 14px;border-radius:20px"><div class="lg-logo"><span>Ro</span>Balance</div><div class="lg-sub">${m==="crear"?"Crea tu cuenta para empezar":m==="olvido"?"Te enviaremos un email para cambiarla":m==="nueva"?"Escribe tu nueva contraseña":"Tu entrenamiento, tu comida y tu progreso"}</div>`;
   if(lgMsg) h+=`<div class="lg-msg ${lgMsg.ok?"ok":"err"}">${esc(lgMsg.t)}</div>`;
   if(m!=="nueva") h+=`<label class="f">Email<input type="email" id="lg-email" autocomplete="email" inputmode="email" value="${esc($("#lg-email")?$("#lg-email").value:"")}"></label>`;
   if(m!=="olvido") h+=`<label class="f">${m==="nueva"?"Nueva contraseña":"Contraseña"}<input type="password" id="lg-pass" value="${lgMsg&&!lgMsg.ok?pv1:""}" autocomplete="${m==="entrar"?"current-password":"new-password"}" placeholder="${m==="entrar"?"":"Mínimo 8 caracteres"}"></label>`;
@@ -1569,7 +1570,7 @@ function renderWizard(){
   const d=WZ.d, n=5, s=WZ.paso;
   const opt=(attr,val,on,t,sub)=>`<button class="wz-opt ${on?"on":""}" data-${attr}="${val}"><b>${t}</b>${sub?`<span>${sub}</span>`:""}</button>`;
   let h=`<div class="wz-steps">${Array.from({length:n},(_,i)=>`<i class="${i<=s?"on":""}"></i>`).join("")}</div>`;
-  if(s===0) h+=`<div class="wz-title">Te damos la bienvenida a Diario de <span style="color:var(--acc)">Fuerza</span></div>
+  if(s===0) h+=`<div class="wz-title">Te damos la bienvenida a <span style="color:var(--acc)">Ro</span>Balance</div>
     <p class="note" style="font-size:15px">5 preguntas rápidas para preparar tu rutina, tus calorías y tu proteína.</p>
 
     <div class="grid2" style="margin-top:14px">
