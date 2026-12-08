@@ -1411,7 +1411,7 @@ function cargarPlantilla(key,cardio){
 const SUPABASE_URL = ((window.DF_CONFIG||{}).SUPABASE_URL||"").trim().replace(/\/(rest|auth)\/v1\/?$/,"").replace(/\/+$/,"");
 const SUPABASE_ANON_KEY = (((window.DF_CONFIG||{}).SUPABASE_ANON_KEY||"").trim()).replace(/^PEGA_AQUI.*$/,"");
 const NUBE_OK = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
-let sb=null, sbUser=null, subidaTimer=null, nubeEstado="", ultimaBajada=0, wizardTrasLogin=false;
+let sb=null, sbUser=null, sbPerfil=null, subidaTimer=null, nubeEstado="", ultimaBajada=0, wizardTrasLogin=false;
 const SYNC_KEY="diarioFuerza.sync";
 function syncInfo(){ return lsGet(SYNC_KEY)||{}; }
 function setSync(o){ lsSet(SYNC_KEY,{...syncInfo(),...o}); }
@@ -1517,19 +1517,36 @@ async function enviarLogin(btn){
       const {error}=await sb.auth.updateUser({password:pass}); if(error) throw error;
       lgMsg=null; cerrarLogin(); toast("Contraseña cambiada"); await alEntrar(); return;
     }
-    const r= m==="entrar" ? await sb.auth.signInWithPassword({email,password:pass}) : await sb.auth.signUp({email,password:pass});
+    const r= m==="entrar" ? await sb.auth.signInWithPassword({email,password:pass}) : await sb.auth.signUp({email,password:pass,options:{data:{origen:"app"}}});
     if(r.error) throw r.error;
     if(!r.data.session){ lgModo="entrar"; lgMsg={ok:true,t:"Cuenta creada. Revisa tu email para confirmarla y después entra."}; renderLogin(); return; }
     sbUser=r.data.session.user; lgMsg=null; cerrarLogin(); await alEntrar();
   }catch(e){ lgMsg={t:traducirError(e)}; renderLogin(); }
 }
+async function cargarPerfil(){
+  if(!sb||!sbUser) return;
+  try{
+    const {data,error}=await sb.from("perfiles").select("plan,fundador,prueba_hasta").eq("user_id",sbUser.id).maybeSingle();
+    if(!error){ sbPerfil=data||null; if(tab==="ajustes") renderSettings(); }
+  }catch(e){}
+}
+function planTexto(){
+  const p=sbPerfil; if(!p) return "";
+  const f=new Date(p.prueba_hasta), fecha=f.toLocaleDateString("es-ES",{day:"numeric",month:"long",year:"numeric"});
+  let t = p.plan==="activo" ? "Suscripción activa"
+        : p.plan==="cancelado" ? "Suscripción cancelada"
+        : (f>new Date() ? `Prueba gratis hasta el ${fecha}` : `Tu prueba gratis terminó el ${fecha}. Puedes seguir usando la app mientras preparo la versión final`);
+  if(p.fundador&&p.plan!=="activo") t+=". Tendrás precio especial de fundador/a";
+  return t+".";
+}
 async function alEntrar(){
+  cargarPerfil();
   await bajar();
   if(!D.onboarded) abrirWizard(); else { form=null; renderCurrent(); }
 }
 async function cerrarSesion(){
   clearTimeout(subidaTimer); if(nubeEstado==="pendiente") await subir();
-  await sb.auth.signOut(); sbUser=null; nubeEstado="";
+  await sb.auth.signOut(); sbUser=null; sbPerfil=null; nubeEstado="";
   // el móvil queda limpio: los datos siguen en la nube y vuelven al entrar
   try{ [KEY,SYNC_KEY,"diarioFuerza.draft","diarioFuerza.tab"].forEach(k=>localStorage.removeItem(k)); }catch(e){}
   D=emptyData(); persist(true); form=null; basket=[]; cerrarWizard(); showTab("entrenar");
@@ -1544,8 +1561,9 @@ $("#login").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.tagName
 
 function cuentaHTML(){
   if(!NUBE_OK||!sb||!sbUser) return "";
+  const plan=planTexto();
   return `<div class="card" id="cuenta-card"><div class="row" style="justify-content:space-between"><span class="note">${esc(sbUser.email)}</span>
-    <span class="btns" style="margin:0"><button class="btn sm" id="nube-out">Cerrar sesión</button><button class="btn sm danger" id="nube-del">Borrar mis datos</button></span></div></div>`;
+    <span class="btns" style="margin:0"><button class="btn sm" id="nube-out">Cerrar sesión</button><button class="btn sm danger" id="nube-del">Borrar mis datos</button></span></div>${plan?`<div class="note" style="margin-top:8px">${esc(plan)}</div>`:""}</div>`;
 }
 async function accionCuenta(id,b){
   if(id==="nube-out"){ b.disabled=true; await cerrarSesion(); }
@@ -1564,7 +1582,8 @@ const WZ={paso:0,d:{}};
 const ACTIV={sentada:{f:1.2,t:"Sentada la mayor parte del día",s:"Oficina, estudio, conducir…"},pie:{f:1.35,t:"De pie o caminando bastante",s:"Tienda, hostelería, docencia, cuidar niños…"},fisico:{f:1.5,t:"Trabajo físico",s:"Cargar peso, almacén, obra, limpieza…"}};
 function abrirWizard(){
   const p=D.perfil, W=[...D.pesos].sort((a,b)=>a.fecha<b.fecha?-1:1);
-  WZ.paso=0; WZ.d={nombre:p.nombre||"",sexo:p.sexo||"",edad:p.edad||"",altura:p.altura||"",peso:W.length?W[W.length-1].kg:(p.pesoRef||""),
+  const meta=sbUser&&sbUser.user_metadata||{};
+  WZ.paso=0; WZ.d={nombre:p.nombre||meta.nombre||"",sexo:p.sexo||"",edad:p.edad||"",altura:p.altura||"",peso:W.length?W[W.length-1].kg:(p.pesoRef||""),
     objetivo:p.objetivo||"ganar",dias:+p.diasSemana||3,foco:p.foco||"",act:+p.factor>=1.5?"fisico":+p.factor>=1.35?"pie":(D.onboarded?"sentada":"")};
   $("#wizard").classList.add("show"); document.body.style.overflow="hidden"; renderWizard();
 }
