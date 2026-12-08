@@ -13,9 +13,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="description" content="App en español para entrenar fuerza: responde 5 preguntas y te prepara rutina, calorías y proteína para ganar músculo, tonificar o perder grasa. Busco las primeras 20 personas para probarla gratis.">
-<meta property="og:title" content="RoBalance · Tu plan de fuerza, hecho para ti">
-<meta property="og:description" content="Ganar músculo, tonificar o perder grasa: rutina, calorías y proteína a tu medida. Pruébala gratis y consigue precio de fundador/a.">
+<meta name="description" content="App en español para entrenar fuerza: responde 5 preguntas y te prepara rutina, calorías y proteína para ganar músculo, tonificar o perder grasa. Busco las primeras 30 personas para probarla gratis.">
 <meta name="theme-color" content="#0e1011">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -122,7 +120,7 @@ footer{padding:40px 0 60px;border-top:1px solid #1b1f21;font-size:14px;color:var
       <p class="lead">Responde 5 preguntas y la app te prepara la rutina, las calorías y la proteína que necesitas para <b>ganar músculo, tonificar o perder grasa</b>. Después te dice cada día qué toca y si vas por buen camino.</p>
       <div class="cta-row">
         <a class="btn" href="#apuntate">Quiero probarla gratis</a>
-        <span class="small">Busco las primeras 20 personas · precio especial de fundador/a para siempre</span>
+        <span class="small">Busco las primeras 30 personas · precio especial de fundador/a para siempre</span>
       </div>
     </div>
 
@@ -257,11 +255,11 @@ footer{padding:40px 0 60px;border-top:1px solid #1b1f21;font-size:14px;color:var
           <label class="opt"><input type="radio" name="dias" value="4+"><span>4 o más</span></label>
         </div></fieldset>
 
-        <fieldset><legend>¿Qué es lo que más te cuesta?</legend><div class="opts">
-          <label class="opt"><input type="radio" name="dificultad" value="Comer suficiente"><span>Comer suficiente</span></label>
-          <label class="opt"><input type="radio" name="dificultad" value="Saber qué rutina hacer"><span>Saber qué rutina hacer</span></label>
-          <label class="opt"><input type="radio" name="dificultad" value="Ser constante"><span>Ser constante</span></label>
-          <label class="opt"><input type="radio" name="dificultad" value="Ver si progreso"><span>Ver si progreso</span></label>
+        <fieldset><legend>¿Qué es lo que más te cuesta? (puedes marcar varias)</legend><div class="opts">
+          <label class="opt"><input type="checkbox" name="dificultad" value="Comer suficiente"><span>Comer suficiente</span></label>
+          <label class="opt"><input type="checkbox" name="dificultad" value="Saber qué rutina hacer"><span>Saber qué rutina hacer</span></label>
+          <label class="opt"><input type="checkbox" name="dificultad" value="Ser constante"><span>Ser constante</span></label>
+          <label class="opt"><input type="checkbox" name="dificultad" value="Ver si progreso"><span>Ver si progreso</span></label>
         </div></fieldset>
 
         <label>¿Usas alguna app ahora para entrenar o comer?<input type="text" name="apps_actuales" placeholder="Ej.: ninguna, MyFitnessPal, notas del móvil…"></label>
@@ -349,6 +347,7 @@ form.addEventListener("submit", async e => {
   const datos = new FormData(form);
   datos.delete("password");                       // la contraseña nunca va a la hoja de Google
   const obj = datos.getAll("objetivo"); datos.delete("objetivo"); datos.append("objetivo", obj.join(", "));
+  const dif = datos.getAll("dificultad"); datos.delete("dificultad"); datos.append("dificultad", dif.join(", "));
   const encuesta = {}; for(const [k,v] of datos.entries()) if(!["_gotcha","nombre","email","consentimiento"].includes(k)) encuesta[k]=v;
 
   btn.disabled = true; btn.textContent = "Creando tu cuenta…";
