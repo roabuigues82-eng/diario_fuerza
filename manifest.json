@@ -2,7 +2,7 @@
   "name": "RoBalance",
   "short_name": "RoBalance",
   "description": "Tu entrenamiento, tu comida y tu progreso, en equilibrio.",
-  "start_url": "./",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0e1011",
