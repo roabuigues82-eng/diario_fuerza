@@ -1,7 +1,7 @@
 {
-  "name": "Diario de Fuerza",
-  "short_name": "Fuerza",
-  "description": "Registro de entrenamientos Full Body, progreso de pesos y peso corporal.",
+  "name": "RoBalance",
+  "short_name": "RoBalance",
+  "description": "Tu entrenamiento, tu comida y tu progreso, en equilibrio.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,6 +9,22 @@
   "theme_color": "#0e1011",
   "lang": "es",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ]
 }
