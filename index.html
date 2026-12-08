@@ -321,6 +321,9 @@ document.getElementById("y").textContent = new Date().getFullYear();
 const form = document.getElementById("form"), msg = document.getElementById("msg"), btn = document.getElementById("enviar");
 function show(text, ok){ msg.className = ok ? "ok" : "err"; msg.textContent = text; }
 
+function conLimite(promesa, ms){
+  return Promise.race([promesa, new Promise(res => setTimeout(() => res({timeout:true}), ms))]);
+}
 function traducir(m){
   m=String(m||"");
   if(/already registered|already been registered/i.test(m)) return "yaexiste";
@@ -353,7 +356,14 @@ form.addEventListener("submit", async e => {
   btn.disabled = true; btn.textContent = "Creando tu cuenta…";
   let sesion = false, espera = false;
   if(sb){
-    const r = await sb.auth.signUp({ email, password, options:{ data:{ nombre, encuesta, origen:"landing" } } }).catch(err=>({error:err}));
+    let r = await conLimite(sb.auth.signUp({ email, password, options:{ data:{ nombre, encuesta, origen:"landing" } } }).catch(err=>({error:err})), 20000);
+    if(r.timeout){
+      // Supabase no ha contestado a tiempo: comprobamos si la cuenta llegó a crearse
+      const s = await conLimite(sb.auth.getSession(), 4000);
+      if(s && s.data && s.data.session) r = { data:{ session:s.data.session } };
+      else { show("El servidor está tardando demasiado en responder. Espera un minuto y vuelve a pulsar el botón; si ya se creó tu cuenta, te lo dirá.", false);
+             btn.disabled = false; btn.textContent = "Crear mi cuenta y probarla"; return; }
+    }
     if(r.error){
       const t = traducir(r.error.message);
       if(t==="yaexiste"){ irApp("Ya tienes una cuenta con este email. Entra en la app con tu contraseña."); }
@@ -362,14 +372,14 @@ form.addEventListener("submit", async e => {
     }
     sesion = !!(r.data && r.data.session);
     if(sesion){
-      const pf = await sb.from("perfiles").select("acceso").eq("user_id", r.data.session.user.id).maybeSingle().catch(()=>({}));
+      const pf = await conLimite(sb.from("perfiles").select("acceso").eq("user_id", r.data.session.user.id).maybeSingle().catch(()=>({})), 6000);
       if(pf && pf.data && pf.data.acceso === false) espera = true;
     }
   }
   // Copia de las respuestas en tu hoja de Google (sin contraseña)
   if(/^https:\/\/script\.google\.com\//.test(SCRIPT_URL)){
     datos.append("cuenta", !sb ? "No" : espera ? "Lista de espera" : "Sí");
-    try{ await fetch(SCRIPT_URL, { method:"POST", mode:"no-cors", body:new URLSearchParams(datos) }); }catch(err){}
+    try{ await conLimite(fetch(SCRIPT_URL, { method:"POST", mode:"no-cors", body:new URLSearchParams(datos) }), 8000); }catch(err){}
   }
   form.reset(); btn.textContent = "¡Hecho!";
   if(!sb) show(`¡Gracias, ${nombre}! 💪 Te escribiré en los próximos días con el enlace para probar la app.`, true);
