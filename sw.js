@@ -1,6 +1,6 @@
 // Service worker: permite abrir la app sin conexión (por ejemplo, en el gimnasio).
-const CACHE = "diario-fuerza-v18";
-const ASSETS = ["./", "./index.html", "./config.js", "./manifest.json", "./icon.svg", "./icon-180.png", "./icon-512.png",
+const CACHE = "diario-fuerza-v19";
+const ASSETS = ["./", "./index.html", "./config.js", "./manifest.json", "./icon.svg",
   "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"];
 
 self.addEventListener("install", e => {
