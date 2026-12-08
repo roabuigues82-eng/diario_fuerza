@@ -1486,6 +1486,11 @@ function haySesionGuardada(){ try{ return Object.keys(localStorage).some(k=>/^sb
 function abrirLogin(modo){ if(modo) lgModo=modo; $("#login").classList.add("show"); document.body.style.overflow="hidden"; renderLogin(); }
 function cerrarLogin(){ $("#login").classList.remove("show"); document.body.style.overflow=""; }
 function renderLogin(){
+  if(lgModo==="espera"){
+    $("#lg-box").innerHTML=`<img src="icon.svg" alt="" width="84" height="84" style="display:block;margin:0 auto 14px;border-radius:20px"><div class="lg-logo"><span>Ro</span>Balance</div>
+      <div class="lg-msg ok" style="margin-top:16px">Estás en la lista de espera. Las plazas de la prueba están completas; te escribiré a ${esc(sbUser?sbUser.email:"tu email")} en cuanto tengas acceso.</div>
+      <button class="btn full" id="lg-salir" style="margin-top:12px">Cerrar sesión</button>`; return;
+  }
   const m=lgModo, titulos={entrar:"Entrar",crear:"Crear cuenta",olvido:"Recuperar contraseña",nueva:"Nueva contraseña"};
   const prev=id=>{ const el=$(id); return el?esc(el.value):""; }, pv1=prev("#lg-pass"), pv2=prev("#lg-pass2");
   let h=`<img src="icon.svg" alt="" width="84" height="84" style="display:block;margin:0 auto 14px;border-radius:20px"><div class="lg-logo"><span>Ro</span>Balance</div><div class="lg-sub">${m==="crear"?"Crea tu cuenta para empezar":m==="olvido"?"Te enviaremos un email para cambiarla":m==="nueva"?"Escribe tu nueva contraseña":"Tu entrenamiento, tu comida y tu progreso"}</div>`;
@@ -1526,7 +1531,7 @@ async function enviarLogin(btn){
 async function cargarPerfil(){
   if(!sb||!sbUser) return;
   try{
-    const {data,error}=await sb.from("perfiles").select("plan,fundador,prueba_hasta").eq("user_id",sbUser.id).maybeSingle();
+    const {data,error}=await sb.from("perfiles").select("plan,fundador,prueba_hasta,acceso").eq("user_id",sbUser.id).maybeSingle();
     if(!error){ sbPerfil=data||null; if(tab==="ajustes") renderSettings(); }
   }catch(e){}
 }
@@ -1540,7 +1545,8 @@ function planTexto(){
   return t+".";
 }
 async function alEntrar(){
-  cargarPerfil();
+  await cargarPerfil();
+  if(sbPerfil&&sbPerfil.acceso===false){ cerrarWizard(); lgModo="espera"; lgMsg=null; abrirLogin(); return; }
   await bajar();
   if(!D.onboarded) abrirWizard(); else { form=null; renderCurrent(); }
 }
@@ -1556,6 +1562,7 @@ $("#login").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
   if(b.dataset.lg){ lgModo=b.dataset.lg; lgMsg=null; renderLogin(); }
   else if(b.id==="lg-go") enviarLogin(b);
+  else if(b.id==="lg-salir"){ b.disabled=true; cerrarSesion(); }
 });
 $("#login").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.tagName==="INPUT"){ const b=$("#lg-go"); if(b&&!b.disabled) enviarLogin(b); } });
 
