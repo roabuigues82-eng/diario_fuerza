@@ -1,4 +1,4 @@
-# 💪 Diario de Fuerza
+# RoBalance 💪 Diario de Fuerza
 
 App web para registrar mis entrenamientos Full Body (lunes, miércoles y viernes), seguir el progreso de los pesos y controlar el peso corporal en la fase de volumen.
 
