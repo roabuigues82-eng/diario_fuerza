@@ -1550,6 +1550,7 @@ function planTexto(){
   return t+".";
 }
 async function alEntrar(){
+  try{ localStorage.setItem("robalance.cuenta","1"); }catch(e){}
   await cargarPerfil();
   if(sbPerfil&&sbPerfil.acceso===false){ cerrarWizard(); lgModo="espera"; lgMsg=null; abrirLogin(); return; }
   await bajar();

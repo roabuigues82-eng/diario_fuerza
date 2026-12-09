@@ -2,6 +2,16 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<script>
+/* Si en este móvil ya hay una cuenta de RoBalance, se va directo a la app (para ver la landing: añade ?landing a la dirección) */
+try{
+  if(!/[?&]landing/.test(location.search)){
+    var ya = localStorage.getItem("robalance.cuenta");
+    for(var i=0;!ya && i<localStorage.length;i++){ if(/^sb-.*-auth-token$/.test(localStorage.key(i))) ya=1; }
+    if(ya) location.replace("app.html");
+  }
+}catch(e){}
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RoBalance · Tu rutina, tu comida y tu progreso, hechos para ti</title>
 <meta property="og:type" content="website">
@@ -33,6 +43,9 @@ h3{font-size:22px;margin-bottom:6px}
 nav{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
 .logo{font-family:"Barlow Condensed";font-weight:700;font-size:24px;text-transform:uppercase;letter-spacing:.5px;text-decoration:none;color:var(--text)}
 .logo span{color:var(--acc)}
+.nav-der{display:flex;gap:14px;align-items:center;margin-left:12px}
+.nav-entrar{color:inherit;font-size:16px;font-weight:600;white-space:nowrap;padding:8px 4px}
+@media(max-width:420px){nav .nav-probar{display:none!important}}
 .logo{display:inline-flex;align-items:center;font-size:32px}
 .logo img{width:76px;height:76px;margin:-10px 4px -10px -10px;flex:none}
 .logo,.btn.sm{white-space:nowrap}
@@ -109,7 +122,7 @@ footer{padding:40px 0 60px;border-top:1px solid #1b1f21;font-size:14px;color:var
 <div class="wrap">
   <nav>
     <a class="logo" href="#"><img src="icon.svg" alt=""><span>Ro</span>Balance</a>
-    <a class="btn sm" href="#apuntate">Probar gratis</a>
+    <span class="nav-der"><a class="nav-entrar" href="app.html">Entrar</a><a class="btn sm nav-probar" href="#apuntate">Probar gratis</a></span>
   </nav>
 
   <!-- HERO -->
@@ -374,6 +387,7 @@ form.addEventListener("submit", async e => {
       btn.disabled = false; btn.textContent = "Crear mi cuenta y probarla"; return;
     }
     sesion = !!(r.data && r.data.session);
+    try{ localStorage.setItem("robalance.cuenta","1"); }catch(e){}
     if(sesion){
       const pf = await conLimite(sb.from("perfiles").select("acceso").eq("user_id", r.data.session.user.id).maybeSingle().catch(()=>({})), 6000);
       if(pf && pf.data && pf.data.acceso === false) espera = true;
