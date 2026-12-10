@@ -370,37 +370,41 @@ form.addEventListener("submit", async e => {
   const encuesta = {}; for(const [k,v] of datos.entries()) if(!["_gotcha","nombre","email","consentimiento"].includes(k)) encuesta[k]=v;
 
   btn.disabled = true; btn.textContent = "Creando tu cuenta…";
-  let sesion = false, espera = false;
-  if(sb){
-    let r = await conLimite(sb.auth.signUp({ email, password, options:{ data:{ nombre, encuesta, origen:"landing" } } }).catch(err=>({error:err})), 20000);
-    if(r.timeout){
-      // Supabase no ha contestado a tiempo: comprobamos si la cuenta llegó a crearse
-      const s = await conLimite(sb.auth.getSession(), 4000);
-      if(s && s.data && s.data.session) r = { data:{ session:s.data.session } };
-      else { show("El servidor está tardando demasiado en responder. Espera un minuto y vuelve a pulsar el botón; si ya se creó tu cuenta, te lo dirá.", false);
-             btn.disabled = false; btn.textContent = "Crear mi cuenta y probarla"; return; }
-    }
-    if(r.error){
-      const t = traducir(r.error.message);
-      if(t==="yaexiste"){ irApp("Ya tienes una cuenta con este email. Entra en la app con tu contraseña."); }
-      else show(t, false);
-      btn.disabled = false; btn.textContent = "Crear mi cuenta y probarla"; return;
-    }
-    sesion = !!(r.data && r.data.session);
-    try{ localStorage.setItem("robalance.cuenta","1"); }catch(e){}
-    if(sesion){
-      const pf = await conLimite(sb.from("perfiles").select("acceso").eq("user_id", r.data.session.user.id).maybeSingle().catch(()=>({})), 6000);
-      if(pf && pf.data && pf.data.acceso === false) espera = true;
-    }
+  // Copia de las respuestas en tu hoja de Google (sin contraseña). No hace esperar a nadie:
+  // se envía en segundo plano e indica en la columna "cuenta" qué pasó al crear la cuenta.
+  const aHoja = (estado) => {
+    if(!/^https:\/\/script\.google\.com\//.test(SCRIPT_URL)) return;
+    const d = new URLSearchParams(datos); d.set("cuenta", estado);
+    try{ fetch(SCRIPT_URL, { method:"POST", mode:"no-cors", keepalive:true, body:d }).catch(()=>{}); }catch(err){}
+  };
+  const listo = () => { btn.disabled = false; btn.textContent = "Crear mi cuenta y probarla"; };
+  if(!sb){
+    aHoja("No (la app no cargó las claves)");
+    form.reset(); btn.textContent = "¡Hecho!";
+    show(`¡Gracias, ${nombre}! 💪 Te escribiré en los próximos días con el enlace para probar la app.`, true); return;
   }
-  // Copia de las respuestas en tu hoja de Google (sin contraseña)
-  if(/^https:\/\/script\.google\.com\//.test(SCRIPT_URL)){
-    datos.append("cuenta", !sb ? "No" : espera ? "Lista de espera" : "Sí");
-    try{ await conLimite(fetch(SCRIPT_URL, { method:"POST", mode:"no-cors", body:new URLSearchParams(datos) }), 8000); }catch(err){}
+  let r = await conLimite(sb.auth.signUp({ email, password, options:{ data:{ nombre, encuesta, origen:"landing" } } }).catch(err=>({error:err})), 15000);
+  if(r.timeout){
+    const s = await conLimite(sb.auth.getSession(), 4000);
+    if(s && s.data && s.data.session) r = { data:{ session:s.data.session } };
+    else { aHoja("Error: Supabase no respondió"); show("El servidor está tardando demasiado en responder. Espera un minuto y vuelve a pulsar el botón; si ya se creó tu cuenta, te lo dirá.", false); listo(); return; }
   }
+  if(r.error){
+    const t = traducir(r.error.message);
+    if(t==="yaexiste"){ aHoja("Ya tenía cuenta"); irApp("Ya tienes una cuenta con este email. Entra en la app con tu contraseña."); }
+    else { aHoja("Error: " + String(r.error.message||r.error).slice(0,150)); show(t, false); }
+    listo(); return;
+  }
+  const sesion = !!(r.data && r.data.session);
+  let espera = false;
+  try{ localStorage.setItem("robalance.cuenta","1"); }catch(e){}
+  if(sesion){
+    const pf = await conLimite(sb.from("perfiles").select("acceso").eq("user_id", r.data.session.user.id).maybeSingle().catch(()=>({})), 5000);
+    if(pf && pf.data && pf.data.acceso === false) espera = true;
+  }
+  aHoja(!sesion ? "Sí, falta confirmar el email" : espera ? "Lista de espera" : "Sí");
   form.reset(); btn.textContent = "¡Hecho!";
-  if(!sb) show(`¡Gracias, ${nombre}! 💪 Te escribiré en los próximos días con el enlace para probar la app.`, true);
-  else if(espera) show(`¡Gracias, ${nombre}! Las plazas de la prueba están completas y te he apuntado a la lista de espera. Te escribiré a ${email} en cuanto tengas acceso.`, true);
+  if(espera) show(`¡Gracias, ${nombre}! Las plazas de la prueba están completas y te he apuntado a la lista de espera. Te escribiré a ${email} en cuanto tengas acceso.`, true);
   else if(sesion) irApp(`¡Cuenta creada, ${nombre}! 💪 Ya puedes empezar.`);
   else irApp(`¡Cuenta creada, ${nombre}! Revisa tu email para confirmarla y después entra en la app.`);
 });
