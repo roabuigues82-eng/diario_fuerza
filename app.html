@@ -1038,7 +1038,7 @@ function renderFoodRes(){
   const q=$("#food-q").value;
   if(!q.trim()){
     const rec=recientes();
-    box.innerHTML=rec.length?`<div class="note" style="margin:10px 0 6px">Usados hace poco (toca para añadir al plato):</div>${rec.map((it,i)=>`<span class="pill" data-recent="${i}">＋ ${esc(it.n)} · ${esc(it.label)} <small>${fmtK(it.kcal)} kcal</small></span>`).join("")}`:"";
+    box.innerHTML=rec.length?`<details style="margin-top:10px"><summary class="note" style="cursor:pointer">Usados hace poco (${rec.length})</summary><div style="margin-top:6px">${rec.map((it,i)=>`<span class="pill" data-recent="${i}">＋ ${esc(it.n)} · ${esc(it.label)} <small>${fmtK(it.kcal)} kcal</small></span>`).join("")}</div></details>`:"";
     return;
   }
   const res=buscarAlimentos(q);
