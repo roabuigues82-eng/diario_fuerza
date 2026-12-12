@@ -586,7 +586,8 @@ function renderTrain(){
   if(!D.rutina[form.dia]) form=newForm(defaultDay());
   syncFormWithRoutine();
   const R=D.rutina[form.dia];
-  let h=(form.id?"":coachHTML())+`<div class="card ${form.id?"editing":""}">
+  const hoyEntreno=DIAS.some(d=>WD[d]===new Date().getDay());
+  let h=(form.id?"":descansoHTML(hoyEntreno)+coachHTML())+`<div class="card ${form.id?"editing":""}">
     ${form.id?`<div class="note" style="color:var(--warm);margin-bottom:8px">Editando la sesión del ${fmtF(form.fecha)}</div>`:""}
     <div class="row" style="justify-content:space-between">
       <div class="seg">${DIAS.map(d=>`<button data-dia="${d}" class="${d===form.dia?"on":""}">${d}</button>`).join("")}</div>
@@ -750,12 +751,28 @@ function coachTips(){
   if(p.fuenteAct==="salud"&&hora>=20&&!(dia(today).salud&&dia(today).salud.ts)) tips.push({t:"info",h:"📲 Ejecuta el atajo <b>Salud → Diario</b> y pega tus datos para calcular el gasto de hoy.",btn:{attr:'data-go="calorias"',txt:"Ir a Calorías"}});
   return tips;
 }
+function descansoHTML(hoyEntreno){
+  const c=calc(hoy());
+  const resumen=`<div class="bal" style="margin:10px 0 4px">
+      <div><div class="k">Comido hoy</div><div class="v">${fmtK(c.comido)}</div></div>
+      <div class="op">−</div>
+      <div><div class="k">Gastado</div><div class="v">${c.gasto==null?"?":fmtK(c.gasto)}</div></div>
+      <div class="op">=</div>
+      <div><div class="k">Balance</div><div class="v">${c.balance==null?"?":(c.balance>0?"+":"")+fmtK(c.balance)}</div></div></div>`;
+  const botones=`<div class="btns"><button class="btn pri" data-gocal="food-card">🍽️ Apuntar comida</button><button class="btn" data-gocal="act-card">🚶 Apuntar actividad</button></div>`;
+  if(hoyEntreno) return "";
+  return `<div class="card"><div class="h2">Hoy no toca gimnasio 😌</div>
+    <div class="note">Los días de descanso también cuentan: apunta lo que comes y lo que te mueves (trabajo, paseos, casa). La app ya suma lo que gastas solo por vivir.</div>
+    ${resumen}${botones}
+    <div class="note" style="margin-top:8px">Si aun así quieres entrenar, elige el día de la rutina aquí debajo.</div></div>`;
+}
 function coachHTML(){
   const tips=coachTips(); if(!tips.length) return "";
   return `<div class="card"><div class="h2">${D.perfil.nombre?`Hola, ${esc(D.perfil.nombre)} 👋`:"Avisos de hoy"}</div>${tips.map(x=>`<div class="banner ${x.t==="good"?"good":x.t==="bad"?"bad":""}" style="${x.t==="info"?"background:var(--card2);border-color:var(--line);color:var(--text)":""};margin-bottom:8px">${x.h}${x.btn?`<div style="margin-top:8px"><button class="btn sm" ${x.btn.attr}>${esc(x.btn.txt)}</button></div>`:""}</div>`).join("")}</div>`;
 }
 function coachClick(b){
   if(b.dataset.go){ showTab(b.dataset.go); window.scrollTo(0,0); return true; }
+  if(b.dataset.gocal){ calFecha=hoy(); showTab("calorias"); setTimeout(()=>{ const el=document.getElementById(b.dataset.gocal); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },60); return true; }
   if(b.dataset.coach){ const v=+b.dataset.coach; D.perfil.objKcal=Math.max(kcalMinSegura(pesoEn(hoy())),(+D.perfil.objKcal||2400)+v); D.perfil.ultimoAjuste=hoy(); commit(); toast(`Objetivo: ${fmtK(D.perfil.objKcal)} kcal/día`); return true; }
   if(b.dataset.descarga){ D.ultimaDescarga=hoy(); commit(); toast("Semana de descarga anotada"); return true; }
   if(b.dataset.addfavnow){ const f=D.favoritos.find(x=>x.id===b.dataset.addfavnow); if(f){ diaW(hoy()).comidas.push({id:uid("c"),nombre:f.nombre,kcal:f.kcal,prot:f.prot||0}); commit(); toast(`+${fmtK(f.kcal)} kcal`);} return true; }
@@ -885,7 +902,8 @@ function renderCal(){
   let h=`<div class="card"><div class="row" style="justify-content:space-between">
     <button class="btn" data-cal="prev">◀</button>
     <div style="text-align:center"><div class="h2" style="margin:0">${esHoy?"Hoy":fmtF(calFecha)}</div><input type="date" id="cal-fecha" value="${calFecha}" style="margin-top:4px"></div>
-    <button class="btn" data-cal="next">▶</button></div></div>`;
+    <button class="btn" data-cal="next">▶</button></div>
+    <div class="note" style="text-align:center;margin-top:8px">Apunta todos los días, vayas o no al gimnasio. Con ◀ ▶ o la fecha puedes rellenar días anteriores.</div></div>`;
 
   // Balance
   if(!perfilOK()){
@@ -955,7 +973,7 @@ function renderCal(){
   // Actividad
   if(c.usaSalud){
     const s=c.salud;
-    h+=`<div class="card"><div class="h2">Actividad desde Salud (iPhone)</div>
+    h+=`<div class="card" id="act-card"><div class="h2">Actividad desde Salud (iPhone)</div>
       <div class="kpis" style="margin-bottom:8px">
         <div class="kpi"><div class="k">Energía activa</div><div class="v">${s&&s.activa!=null?fmtK(s.activa):"–"}</div><div class="d">kcal</div></div>
         <div class="kpi"><div class="k">Pasos</div><div class="v">${s&&s.pasos!=null?fmtK(s.pasos):"–"}</div><div class="d">${s&&s.ts?"importado "+new Date(s.ts).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}):"sin importar"}</div></div>
@@ -967,7 +985,7 @@ function renderCal(){
     </div>`;
   } else {
   const kgNow=c.kg;
-  h+=`<div class="card"><div class="h2">Actividad en casa y trabajo</div>
+  h+=`<div class="card" id="act-card"><div class="h2">Actividad en casa y trabajo</div>
     <div class="note" style="margin-bottom:8px">Apunta lo que te mueves fuera del gimnasio (el gimnasio se suma solo si registras la sesión en <b>Entrenar</b>).</div>
     <div class="grid2">
       <label class="f" style="grid-column:1/-1">Actividad<select id="a-tipo">${ACTIVIDADES.map((a,i)=>`<option value="${i}">${esc(a[0])} · MET ${String(a[1]).replace(".",",")}</option>`).join("")}<option value="otra">Otra (escribe nombre y MET)</option></select></label>
