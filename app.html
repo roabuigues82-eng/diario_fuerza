@@ -1164,6 +1164,50 @@ function baseOpts(unit){ return {responsive:true,maintainAspectRatio:false,inter
 let progEx=null;
 function esCardio(id){ const e=EX()[id]; return !!(e&&e.unidad==="min"); }
 function volSets(sets){ return Object.entries(sets||{}).filter(([id])=>!esCardio(id)).flatMap(([,a])=>a).reduce((a,x)=>a+(x.kg||0)*(x.reps||0),0); }
+/* ¿Cómo va cada ejercicio? Compara la última sesión con las anteriores */
+function marcaSesion(x){ const rm=x.rm||0; return rm>0?rm:Math.max(...x.sets.map(s=>+s.reps||0)); }
+function estadoEjerciciosHTML(){
+  const exm=EX(), ids=[...new Set(DIAS.flatMap(d=>D.rutina[d].ejercicios.filter(e=>e.unidad!=="min").map(e=>e.id)))];
+  const filas=ids.map(id=>{ const hist=exHistory(id); if(hist.length<2) return null;
+    const ult=hist[hist.length-1], prev=hist.slice(0,-1), mejorPrev=Math.max(...prev.map(marcaSesion)), m=marcaSesion(ult);
+    const ult3=hist.slice(-3), primera=marcaSesion(hist[0]);
+    const pct=primera>0?(m-primera)/primera*100:0, sinPeso=!(ult.rm>0);
+    let est, cls, txt;
+    if(m>mejorPrev){ est="🏆 Récord"; cls="up"; txt="Tu mejor marca en la última sesión."; }
+    else if(hist.length>=3&&Math.max(...ult3.map(marcaSesion))<=marcaSesion(hist[hist.length-3])&&m<=mejorPrev){ est="⏸️ Estancado"; cls="down"; txt=sinPeso?"3 sesiones igual. Prueba a ir más lento o a sumar 1 repetición.":"3 sesiones igual. Intenta 1 repetición más antes de subir kg."; }
+    else { est="↗️ Bien"; cls=""; txt="Mantienes o mejoras poco a poco."; }
+    return {nombre:(exm[id]||D.archivo[id]||{}).nombre||id, est, cls, txt, pct, sinPeso, n:hist.length};
+  }).filter(Boolean);
+  if(!filas.length) return `<div class="card"><div class="h2">¿Cómo va cada ejercicio?</div><div class="empty" style="padding:12px">Cuando tengas 2 sesiones de un ejercicio, aquí verás si estás progresando o estancada.</div></div>`;
+  const orden={"⏸️ Estancado":0,"🏆 Récord":1,"↗️ Bien":2}; filas.sort((x,y)=>orden[x.est]-orden[y.est]);
+  const est=filas.filter(f=>f.est==="⏸️ Estancado").length, rec=filas.filter(f=>f.est==="🏆 Récord").length;
+  return `<div class="card"><div class="h2">¿Cómo va cada ejercicio?</div>
+    <div class="note" style="margin-bottom:8px">${rec?`${rec} récord${rec>1?"s":""} en tu última sesión. `:""}${est?`${est} ejercicio${est>1?"s":""} estancado${est>1?"s":""}. Si se repite, revisa también si comes y duermes suficiente.`:"Ningún ejercicio estancado 💪"}</div>
+    ${filas.map(f=>`<div class="li"><div>${esc(f.nombre)}<div class="m">${esc(f.txt)}</div></div><div style="text-align:right;white-space:nowrap"><div class="v ${f.cls}" style="font-weight:700">${f.est}</div><div class="m">${f.pct>0?"+":""}${fmtK(Math.round(f.pct))} % desde el inicio</div></div></div>`).join("")}
+  </div>`;
+}
+/* Series por grupo muscular en los últimos 7 días */
+function seriesMusculo(){
+  const exm=EX(), desde=addDays(hoy(),-6), cuenta={};
+  D.sesiones.filter(s=>s.fecha>=desde&&s.fecha<=hoy()).forEach(s=>Object.entries(s.sets||{}).forEach(([id,arr])=>{
+    const mu=(exm[id]||D.archivo[id]||{}).musculo; if(!mu||mu==="Cardio") return;
+    cuenta[mu]=(cuenta[mu]||0)+arr.filter(x=>+x.reps>0).length; }));
+  return cuenta;
+}
+function seriesMusculoHTML(){
+  const c=seriesMusculo(), ms=Object.keys(c);
+  if(!ms.length) return `<div class="card"><div class="h2">Series por músculo (últimos 7 días)</div><div class="empty" style="padding:12px">Registra una sesión y aquí verás cuánto trabaja cada músculo.</div></div>`;
+  const pocas=ms.filter(m=>c[m]<8);
+  return `<div class="card"><div class="h2">Series por músculo (últimos 7 días)</div>
+    <div class="note" style="margin-bottom:8px">Para que un músculo crezca conviene hacerle entre <b>8 y 20 series a la semana</b>.${pocas.length?` Ahora se quedan cortos: <b>${pocas.map(esc).join(", ")}</b>.`:" Vas bien en todos."}</div>
+    <div class="chart-box" style="height:${Math.max(180,ms.length*38)}px"><canvas id="c-mus"></canvas></div></div>`;
+}
+function pintarSeriesMusculo(){
+  const c=seriesMusculo(), ms=Object.keys(c).sort((x,y)=>c[y]-c[x]); if(!ms.length) return;
+  mkChart("c-mus",{type:"bar",data:{labels:ms,datasets:[{label:"Series",data:ms.map(m=>c[m]),
+    backgroundColor:ms.map(m=>c[m]<8?"#ff8a3d":c[m]>20?"#8a9196":"#c8f53a"),borderRadius:6}]},
+    options:{...baseOpts("series"),indexAxis:"y",plugins:{legend:{display:false},tooltip:{callbacks:{label:t=>`${t.parsed.x} series`}}},scales:{x:{beginAtZero:true,ticks:{color:"#8d9491",precision:0},grid:gridOpts},y:{ticks:{color:"#c9cec9"},grid:{display:false}}}}});
+}
 function exHistory(id){
   return sortedSessions().filter(s=>s.sets&&s.sets[id]&&s.sets[id].length).map(s=>{
     const sets=s.sets[id];
@@ -1217,17 +1261,14 @@ function renderProgress(){
       ${[...hist].reverse().map(x=>`<tr><td>${fmtF(x.fecha)}</td><td>${x.sets.map(s=>`${fmtKg(s.kg)}×${s.reps}`).join(" · ")}</td><td class="n">${fmtK(x.vol)} kg</td><td class="n">${fmtKg(r1(x.rm))}</td></tr>`).join("")}
     </tbody></table></div>`;
   }
-  h+=`<div class="card"><div class="h2">Volumen semanal total</div><div class="note" style="margin-bottom:8px">Suma de kg × reps de todos los ejercicios por semana.</div><div class="chart-box"><canvas id="c-vol"></canvas></div></div>`;
+  h+=estadoEjerciciosHTML()+seriesMusculoHTML();
   $("#tab-progreso").innerHTML=h;
   $("#p-ex").onchange=e=>{ progEx=e.target.value; renderProgress(); };
   if(hist.length) mkChart("c-ex",{type:"line",data:{labels:hist.map(x=>fmtF(x.fecha)),datasets:[
     {label:"Peso máximo",data:hist.map(x=>x.top),borderColor:"#c8f53a",backgroundColor:"#c8f53a",tension:.25,pointRadius:4},
     {label:"1RM estimado",data:hist.map(x=>r1(x.rm)),borderColor:"#ff8a3d",backgroundColor:"#ff8a3d",borderDash:[6,4],tension:.25,pointRadius:3}
   ]},options:baseOpts("kg")});
-  const weeks={}; ses.forEach(s=>{ const w=weekStart(s.fecha); weeks[w]=(weeks[w]||0)+volSets(s.sets); });
-  const wl=Object.keys(weeks).sort();
-  if(!wl.length){ const c=$("#c-vol"); if(c) c.parentElement.innerHTML='<div class="empty">Sin datos todavía.</div>'; }
-  else mkChart("c-vol",{type:"bar",data:{labels:wl.map(w=>"Sem. "+fmtF(w)),datasets:[{label:"Volumen",data:wl.map(w=>Math.round(weeks[w])),backgroundColor:"#c8f53a",borderRadius:6}]},options:{...baseOpts("kg"),plugins:{legend:{display:false}}}});
+  pintarSeriesMusculo();
 }
 
 /* =====================================================================
