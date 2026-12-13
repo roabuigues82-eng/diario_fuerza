@@ -562,8 +562,14 @@ function suggestion(ex,last){
    ENTRENAR
    ===================================================================== */
 let form=null;
+function pendientesSemana(){
+  const wk=weekStart(hoy()), hechos=new Set(D.sesiones.filter(s=>weekStart(s.fecha)===wk).map(s=>s.dia));
+  return DIAS.filter(d=>!hechos.has(d));
+}
 function defaultDay(){
-  const hoyNom=DIAS.find(d=>WD[d]===new Date().getDay());
+  const hoyNom=DIAS.find(d=>WD[d]===new Date().getDay()), pend=pendientesSemana();
+  if(hoyNom&&pend.includes(hoyNom)) return hoyNom;
+  if(pend.length) return pend[0];
   if(hoyNom) return hoyNom;
   const s=sortedSessions(); if(!s.length) return DIAS[0];
   const i=DIAS.indexOf(s[s.length-1].dia); return DIAS[(i+1)%DIAS.length];
@@ -593,6 +599,7 @@ function renderTrain(){
       <div class="seg">${DIAS.map(d=>`<button data-dia="${d}" class="${d===form.dia?"on":""}">${d}</button>`).join("")}</div>
       <input type="date" id="f-fecha" value="${esc(form.fecha)}">
     </div>
+    <div class="note" style="margin-top:8px">Elige qué rutina haces; la fecha es el día que vas. Si cambias un día de semana, no pasa nada: cuenta para esta semana y la siguiente sigue igual.</div>
     <div class="enfoque" style="margin-top:12px">${esc(R.enfoque)}</div>
     <details class="note"><summary style="cursor:pointer">¿Cómo se lee la rutina?</summary><div style="margin-top:6px;color:var(--text);line-height:1.5">
       <b>3×10</b> = 3 series de 10 repeticiones. <b>RIR 2</b> = elige un peso con el que podrías hacer 2 repeticiones más, pero paras ahí.<br>
@@ -761,10 +768,15 @@ function descansoHTML(hoyEntreno){
       <div><div class="k">Balance</div><div class="v">${c.balance==null?"?":(c.balance>0?"+":"")+fmtK(c.balance)}</div></div></div>`;
   const botones=`<div class="btns"><button class="btn pri" data-gocal="food-card">🍽️ Apuntar comida</button><button class="btn" data-gocal="act-card">🚶 Apuntar actividad</button></div>`;
   if(hoyEntreno) return "";
-  return `<div class="card"><div class="h2">Hoy no toca gimnasio 😌</div>
-    <div class="note">Los días de descanso también cuentan: apunta lo que comes y lo que te mueves (trabajo, paseos, casa). La app ya suma lo que gastas solo por vivir.</div>
-    ${resumen}${botones}
-    <div class="note" style="margin-top:8px">Si aun así quieres entrenar, elige el día de la rutina aquí debajo.</div></div>`;
+  const pend=pendientesSemana(), lista=pend.join(", ").replace(/, ([^,]*)$/," y $1");
+  if(pend.length) return `<div class="card"><div class="h2">¿Vas hoy al gimnasio?</div>
+    <div class="note">Hoy no es uno de tus días, pero esta semana te ${pend.length>1?"faltan":"falta"} <b>${esc(lista)}</b>. Si vas hoy, entrena ${pend.length>1?"la primera":"esa rutina"}: se guarda con la fecha de hoy y la semana que viene vuelves a tener tus días de siempre.</div>
+    <div class="btns"><button class="btn pri" data-entrenahoy="${esc(pend[0])}">💪 Entrenar hoy · ${esc(pend[0])}</button></div>
+    <div class="note" style="margin-top:12px">¿Hoy descansas? Apunta igualmente lo que comes y lo que te mueves:</div>
+    ${resumen}${botones}</div>`;
+  return `<div class="card"><div class="h2">Hoy toca descanso 😌</div>
+    <div class="note">Ya hiciste tus ${DIAS.length} entrenos de esta semana. Apunta lo que comes y lo que te mueves (trabajo, paseos, casa): la app ya suma lo que gastas solo por vivir.</div>
+    ${resumen}${botones}</div>`;
 }
 function coachHTML(){
   const tips=coachTips(); if(!tips.length) return "";
@@ -772,6 +784,7 @@ function coachHTML(){
 }
 function coachClick(b){
   if(b.dataset.go){ showTab(b.dataset.go); window.scrollTo(0,0); return true; }
+  if(b.dataset.entrenahoy){ const d=b.dataset.entrenahoy; if(D.rutina[d]){ form=newForm(d,hoy()); saveDraft(); renderTrain(); setTimeout(()=>{ const el=document.querySelector("#tab-entrenar .enfoque"); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },60); } return true; }
   if(b.dataset.gocal){ calFecha=hoy(); showTab("calorias"); setTimeout(()=>{ const el=document.getElementById(b.dataset.gocal); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },60); return true; }
   if(b.dataset.coach){ const v=+b.dataset.coach; D.perfil.objKcal=Math.max(kcalMinSegura(pesoEn(hoy())),(+D.perfil.objKcal||2400)+v); D.perfil.ultimoAjuste=hoy(); commit(); toast(`Objetivo: ${fmtK(D.perfil.objKcal)} kcal/día`); return true; }
   if(b.dataset.descarga){ D.ultimaDescarga=hoy(); commit(); toast("Semana de descarga anotada"); return true; }
