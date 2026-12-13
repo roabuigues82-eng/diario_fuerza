@@ -146,7 +146,7 @@ input,select,textarea{min-width:0;max-width:100%;box-sizing:border-box}
 .wz-opt.on{border-color:var(--acc);background:#1b2112}
 .wz-nav{display:flex;gap:10px;margin-top:22px}.wz-nav .btn{flex:1}
 .wz-box input[type=text],.wz-box input[type=number]{width:100%}
-#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--acc);color:var(--acc-ink);padding:10px 16px;border-radius:10px;font-weight:600;z-index:30;display:none;max-width:92vw;text-align:center}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--acc);color:var(--acc-ink);padding:10px 16px;border-radius:10px;font-weight:600;z-index:60;display:none;max-width:92vw;text-align:center}
 #toast.err{background:var(--bad);color:#1a0505}
 .editing{border-color:var(--warm)}
 .hidden{display:none!important}
@@ -608,7 +608,7 @@ function renderTrain(){
   syncFormWithRoutine();
   const R=D.rutina[form.dia];
   const hoyEntreno=DIAS.some(d=>WD[d]===new Date().getDay());
-  let h=(form.id?"":recuperarHTML()+descansoHTML(hoyEntreno)+coachHTML())+`<div class="card ${form.id?"editing":""}">
+  let h=(form.id?"":novedadAvisosHTML()+recuperarHTML()+descansoHTML(hoyEntreno)+coachHTML())+`<div class="card ${form.id?"editing":""}">
     ${form.id?`<div class="note" style="color:var(--warm);margin-bottom:8px">Editando la sesión del ${fmtF(form.fecha)}</div>`:""}
     <div class="row" style="justify-content:space-between">
       <div class="seg">${DIAS.map(d=>`<button data-dia="${d}" class="${d===form.dia?"on":""}">${d}</button>`).join("")}</div>
@@ -773,6 +773,20 @@ function coachTips(){
   if(p.fuenteAct==="salud"&&hora>=20&&!(dia(today).salud&&dia(today).salud.ts)) tips.push({t:"info",h:"📲 Ejecuta el atajo <b>Salud → Diario</b> y pega tus datos para calcular el gasto de hoy.",btn:{attr:'data-go="calorias"',txt:"Ir a Calorías"}});
   return tips;
 }
+/* Anuncio de la novedad de avisos: sale hasta que los activa o pulsa "Ahora no" */
+let avisosActivos=null;
+function novedadAvisosHTML(){
+  if(!sbUser||avisosActivos!==false||lsGet("robalance.anuncioAvisos")) return "";
+  const ios=esIOS()&&!enPantallaInicio();
+  return `<div class="card" style="border-color:var(--acc)"><div class="h2">🔔 Novedad: recordatorios</div>
+    <div class="note">Ahora RoBalance puede avisarte: cuándo te toca gimnasio, de apuntar lo que comes y de pesarte. Y puedes crear tus propios avisos.${ios?" En iPhone, primero añade la app a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y ábrela desde ahí.":""}</div>
+    <div class="btns"><button class="btn pri" data-anuncio="ir">Activar avisos</button><button class="btn" data-anuncio="no">Ahora no</button></div></div>`;
+}
+async function comprobarAvisosActivos(){
+  if(!pushPosible()&&!esIOS()){ avisosActivos=true; return; }
+  const s=pushPosible()?await suscripcionActual():null, antes=avisosActivos;
+  avisosActivos=!!s; if(antes!==avisosActivos&&tab==="entrenar") renderTrain();
+}
 function recuperarHTML(){
   const wk=weekStart(hoy());
   if(D.decisionSemana===wk) return "";
@@ -810,6 +824,7 @@ function coachHTML(){
 }
 function coachClick(b){
   if(b.dataset.go){ showTab(b.dataset.go); window.scrollTo(0,0); return true; }
+  if(b.dataset.anuncio){ if(b.dataset.anuncio==="no"){ lsSet("robalance.anuncioAvisos",1); renderTrain(); } else { showTab("ajustes"); setTimeout(()=>{ const c=$("#avisos-card"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },80); } return true; }
   if(b.dataset.recuperar){ const d=b.dataset.recuperar; D.decisionSemana=weekStart(hoy()); D.recuperar={semana:D.decisionSemana,dia:d,ts:Date.now()}; commit(); form=newForm(d,hoy()); saveDraft(); renderTrain(); toast(`Esta semana empiezas por ${d}`); return true; }
   if(b.dataset.saltar){ D.decisionSemana=weekStart(hoy()); D.recuperar=null; commit(); form=newForm(defaultDay(),hoy()); renderTrain(); toast("Saltada. La semana empieza como siempre"); return true; }
   if(b.dataset.entrenahoy){ const d=b.dataset.entrenahoy; if(D.rutina[d]){ form=newForm(d,hoy()); saveDraft(); renderTrain(); setTimeout(()=>{ const el=document.querySelector("#tab-entrenar .enfoque"); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },60); } return true; }
@@ -1658,6 +1673,7 @@ async function alEntrar(){
   if(sbPerfil&&sbPerfil.acceso===false){ cerrarWizard(); lgModo="espera"; lgMsg=null; abrirLogin(); return; }
   await bajar();
   if(!D.onboarded) abrirWizard(); else { form=null; renderCurrent(); }
+  comprobarAvisosActivos();
 }
 async function cerrarSesion(){
   clearTimeout(subidaTimer); if(nubeEstado==="pendiente") await subir();
@@ -1680,7 +1696,9 @@ $("#login").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.tagName
    ===================================================================== */
 const VAPID_PUBLIC="BPkg71utjZAcDTgeT_8UmkK6IVaV93tjKu9cFpMPrRkAoOv1qAfBtYxhFkaQ4hvyI8Gdr1ip8kkedR8gBuOiRtc";
 const AV_DEF={gym:{on:true,hora:"17:00"},comida:{on:true,hora:"21:30"},peso:{on:true,dia:1,hora:"08:00"}};
-function avisosPrefs(){ const g=D.avisos||{}; return {gym:{...AV_DEF.gym,...(g.gym||{})},comida:{...AV_DEF.comida,...(g.comida||{})},peso:{...AV_DEF.peso,...(g.peso||{})}}; }
+function avisosPrefs(){ const g=D.avisos||{}; return {gym:{...AV_DEF.gym,...(g.gym||{})},comida:{...AV_DEF.comida,...(g.comida||{})},peso:{...AV_DEF.peso,...(g.peso||{})},extra:Array.isArray(g.extra)?g.extra:[]}; }
+const DIAS_CORTOS=[[1,"L"],[2,"M"],[3,"X"],[4,"J"],[5,"V"],[6,"S"],[0,"D"]];
+function diasTexto(ds){ if(ds.length===7) return "Todos los días"; if(ds.length===5&&[1,2,3,4,5].every(d=>ds.includes(d))) return "De lunes a viernes"; return DIAS_CORTOS.filter(([d])=>ds.includes(d)).map(([,l])=>l).join(" · "); }
 const esIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const enPantallaInicio=()=>window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 const pushPosible=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
@@ -1711,6 +1729,14 @@ function avisosHTML(){
     ${fila("gym","🏋️ Hoy toca gimnasio",esc(dias))}
     ${fila("comida","🍽️ Apunta lo que has comido","Todos los días")}
     ${fila("peso","⚖️ Pésate en ayunas","El día que elijas, al levantarte",`<select id="av-peso-dia">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${+p.peso.dia===d?"selected":""}>${DSEM[d]}</option>`).join("")}</select>`)}
+    <div class="h2" style="margin-top:16px;font-size:18px">Tus avisos</div>
+    <div class="note" style="margin-bottom:6px">Crea los tuyos: batido, merienda, beber agua, estirar… con el texto, la hora y los días que quieras.</div>
+    ${p.extra.map(x=>`<div class="li"><div>${esc(x.texto)}<div class="m">${esc(x.hora)} · ${esc(diasTexto(x.dias))}</div></div><button class="btn danger sm" data-avdel="${esc(x.id)}">✕</button></div>`).join("")||'<div class="note" style="opacity:.8">Aún no tienes ninguno.</div>'}
+    ${p.extra.length<10?`<div class="card" style="background:var(--card2);margin-top:10px">
+      <label class="f">Mensaje<input type="text" id="av-x-texto" maxlength="60" placeholder="Ej.: 🥤 Batido de media mañana"></label>
+      <div class="av-ctrl" style="margin-left:0;flex-wrap:wrap;align-items:center"><input type="time" id="av-x-hora" value="10:30">
+        <div class="seg" id="av-x-dias">${DIAS_CORTOS.map(([d,l])=>`<button type="button" class="on" data-avdia="${d}">${l}</button>`).join("")}</div></div>
+      <button class="btn" id="av-x-add" style="margin-top:10px">＋ Añadir aviso</button></div>`:""}
     <div id="av-estado" class="note" style="margin-top:10px">Comprobando…</div>
     <div class="btns"><button class="btn pri" id="av-activar">Activar avisos en este móvil</button><button class="btn hidden" id="av-probar">Enviar aviso de prueba</button><button class="btn danger hidden" id="av-quitar">Desactivar en este móvil</button></div></div>`;
 }
@@ -1724,12 +1750,23 @@ async function pintarEstadoAvisos(){
 }
 function leerPrefsAvisos(){
   const g=k=>({on:$(`#av-${k}-on`).checked,hora:$(`#av-${k}-hora`).value||AV_DEF[k].hora});
-  D.avisos={gym:g("gym"),comida:g("comida"),peso:{...g("peso"),dia:+$("#av-peso-dia").value}}; persist();
+  D.avisos={gym:g("gym"),comida:g("comida"),peso:{...g("peso"),dia:+$("#av-peso-dia").value},extra:avisosPrefs().extra}; persist();
+}
+async function guardarExtras(extra){
+  leerPrefsAvisos(); D.avisos.extra=extra; commit();
+  const s=await suscripcionActual();
+  if(s) await guardarAvisosNube(s); else toast("Pulsa «Activar avisos en este móvil» para que te lleguen");
 }
 async function accionAvisos(id,b){
   b.disabled=true;
   try{
-    if(id==="av-activar"){
+    if(id==="av-x-add"){
+      const texto=$("#av-x-texto").value.trim(), hora=$("#av-x-hora").value, dias=[...document.querySelectorAll("#av-x-dias button.on")].map(x=>+x.dataset.avdia);
+      if(!texto){ toast("Escribe el mensaje del aviso",true); return; }
+      if(!hora){ toast("Elige la hora",true); return; }
+      if(!dias.length){ toast("Elige al menos un día",true); return; }
+      await guardarExtras([...avisosPrefs().extra,{id:uid("av"),texto:texto.slice(0,60),hora,dias}]); toast("Aviso añadido");
+    } else if(id==="av-activar"){
       leerPrefsAvisos();
       if(await Notification.requestPermission()!=="granted"){ toast("Sin permiso no se pueden enviar avisos",true); return; }
       const reg=await navigator.serviceWorker.ready;
@@ -1745,7 +1782,7 @@ async function accionAvisos(id,b){
       else { let m=""; try{ const j=await r.json(); m=j.error||""; }catch(e){} toast(`No se pudo enviar la prueba (${r.status})${m?": "+m:""}`,true); }
     }
   }catch(err){ console.warn(err); toast("No se pudo completar: "+(err.message||err),true); }
-  finally{ b.disabled=false; pintarEstadoAvisos(); }
+  finally{ b.disabled=false; pintarEstadoAvisos(); comprobarAvisosActivos(); }
 }
 function cuentaHTML(){
   if(!NUBE_OK||!sb||!sbUser) return "";
@@ -1813,7 +1850,7 @@ function renderWizard(){
     <div class="card"><b style="font-size:17px">${esc(nombrePlan(plan))}</b><div class="note" style="margin:4px 0 8px">${esc(PLANTILLAS[plan.key].desc)}</div>
       ${ds.map(x=>`<div style="margin-top:6px"><b>${x}</b> · <span class="note">${esc(r[x].enfoque)} · ${r[x].ejercicios.length} ejercicios</span></div>`).join("")}</div>
     <p class="note">Puedes cambiar los días, los ejercicios o la rutina entera cuando quieras en <b>Ajustes</b>. Son estimaciones: la app las ajustará con tu peso real.</p>`; }
-  h+=`<div class="wz-nav">${s>0?`<button class="btn" data-wznav="-1">Atrás</button>`:(D.onboarded?`<button class="btn" data-wzclose="1">Cancelar</button>`:"")}<button class="btn pri" data-wznav="1">${s===4?"Empezar 💪":"Siguiente"}</button></div>`;
+  h+=`<div id="wz-err" class="lg-msg err" style="display:none;margin-top:12px"></div><div class="wz-nav">${s>0?`<button class="btn" data-wznav="-1">Atrás</button>`:(D.onboarded?`<button class="btn" data-wzclose="1">Cancelar</button>`:"")}<button class="btn pri" data-wznav="1">${s===4?"Empezar 💪":"Siguiente"}</button></div>`;
   $("#wz-box").innerHTML=h; $("#wizard").scrollTop=0;
 }
 function wzGuardarPerfil(){
@@ -1832,17 +1869,18 @@ $("#wizard").addEventListener("click",e=>{
   if(b.dataset.wzclose){ cerrarWizard(); return; }
   if(b.dataset.wznav){
     const dir=+b.dataset.wznav;
+    const wzErr=(m)=>{ const e=$("#wz-err"); if(e){ e.textContent=m; e.style.display="block"; e.scrollIntoView({behavior:"smooth",block:"center"}); } };
     if(dir>0){
       if(WZ.paso===0){
-        if(!d.sexo){ toast("Elige tu sexo",true); return; }
+        if(!d.sexo){ wzErr("Elige tu sexo"); return; }
         const ed=num(d.edad), al=num(d.altura), pe=num(d.peso);
-        if(!ed||ed<14||ed>90){ toast("Escribe tu edad (entre 14 y 90)",true); return; }
-        if(!al||al<120||al>220){ toast("Escribe tu altura en cm (por ejemplo 165)",true); return; }
-        if(!pe||pe<30||pe>250){ toast("Escribe tu peso en kg (por ejemplo 58)",true); return; }
+        if(!ed||ed<14||ed>90){ wzErr("Escribe tu edad (entre 14 y 90)"); return; }
+        if(!al||al<120||al>220){ wzErr("Escribe tu altura en cm (por ejemplo 165)"); return; }
+        if(!pe||pe<30||pe>250){ wzErr("Escribe tu peso en kg (por ejemplo 58)"); return; }
         d.edad=ed; d.altura=al; d.peso=pe; if(ed<18&&d.objetivo==="perder") d.objetivo="recomp";
       }
-      if(WZ.paso===2&&!d.foco){ toast("Elige qué quieres priorizar",true); return; }
-      if(WZ.paso===3){ if(!d.act){ toast("Elige cómo es tu día a día",true); return; } wzGuardarPerfil(); }
+      if(WZ.paso===2&&!d.foco){ wzErr("Elige qué quieres priorizar"); return; }
+      if(WZ.paso===3){ if(!d.act){ wzErr("Elige cómo es tu día a día"); return; } wzGuardarPerfil(); }
       if(WZ.paso===4){
         const rec=recomendacion(), plan=planRecomendado();
         if(rec){ D.perfil.objKcal=rec.kcal; D.perfil.objProt=rec.prot; D.perfil.ultimoAjuste=hoy(); }
@@ -1971,6 +2009,8 @@ $("#tab-ajustes").addEventListener("click",e=>{
     np.fuenteAct=g("fuenteAct"); np.relojGym=$("#p-relojGym").checked;
     D.perfil={...D.perfil,...np}; commit(); toast("Perfil guardado");
   } else if(b.id&&b.id.startsWith("nube-")){ accionCuenta(b.id,b);
+  } else if(b.dataset.avdia!=null){ b.classList.toggle("on");
+  } else if(b.dataset.avdel){ const id=b.dataset.avdel; guardarExtras(avisosPrefs().extra.filter(x=>x.id!==id)).then(()=>toast("Aviso borrado"));
   } else if(b.id&&b.id.startsWith("av-")){ accionAvisos(b.id,b);
   } else if(b.id==="wz-open"){ abrirWizard();
   } else if(b.dataset.plantilla){
