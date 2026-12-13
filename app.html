@@ -39,9 +39,15 @@ nav button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
-input[type=date],input[type=number],input[type=text],input[type=search],select,textarea{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);outline:none;min-width:0}
+input[type=date],input[type=time],input[type=number],input[type=text],input[type=search],select,textarea{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);outline:none;min-width:0}
 input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 input[type=search]{-webkit-appearance:none;appearance:none;font-size:16px}
+input[type=date],input[type=time]{color-scheme:dark}
+.av-fila{padding:10px 0;border-bottom:1px solid var(--line)}
+.av-fila:last-of-type{border-bottom:0}
+.av-fila label{display:flex;gap:10px;align-items:flex-start}
+.av-fila input[type=checkbox]{width:20px;height:20px;margin-top:2px;flex:none}
+.av-ctrl{display:flex;gap:8px;margin:8px 0 0 30px}
 textarea{width:100%;min-height:64px;resize:vertical}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg button{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer;font-weight:600}
@@ -1196,7 +1202,6 @@ function baseOpts(unit){ return {responsive:true,maintainAspectRatio:false,inter
   plugins:{legend:{labels:{color:"#c9cec9",boxWidth:12,font:{family:"Barlow"}}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?"–":fmtKg(c.parsed.y)} ${unit}`}}},
   scales:{x:{ticks:{color:"#8d9491"},grid:gridOpts},y:{ticks:{color:"#8d9491"},grid:gridOpts,beginAtZero:unit==="kcal"}}}; }
 let progEx=null;
-function esCardio(id){ const e=EX()[id]; return !!(e&&e.unidad==="min"); }
 /* ¿Cómo va cada ejercicio? Compara la última sesión con las anteriores */
 function marcaSesion(x){ const rm=x.rm||0; return rm>0?rm:Math.max(...x.sets.map(s=>+s.reps||0)); }
 function estadoEjerciciosHTML(){
@@ -1545,7 +1550,7 @@ async function subir(){
     const mod=D.modificado||Date.now();
     const {error}=await sb.from("datos_usuario").upsert({user_id:sbUser.id,datos:D,actualizado:new Date(mod).toISOString()});
     if(error) throw error;
-    setSync({uid:sbUser.id,lastSync:mod}); nubeEstado="ok"; pintarEstado(); return true;
+    setSync({uid:sbUser.id,lastSync:mod}); nubeEstado="ok"; pintarEstado(); sincronizarAvisos(); return true;
   }catch(e){ console.warn(e); nubeEstado="error"; pintarEstado(); return false; }
 }
 async function bajar(){
@@ -1670,6 +1675,77 @@ $("#login").addEventListener("click",e=>{
 });
 $("#login").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.tagName==="INPUT"){ const b=$("#lg-go"); if(b&&!b.disabled) enviarLogin(b); } });
 
+/* =====================================================================
+   AVISOS (notificaciones en iPhone y Android)
+   ===================================================================== */
+const VAPID_PUBLIC="BPkg71utjZAcDTgeT_8UmkK6IVaV93tjKu9cFpMPrRkAoOv1qAfBtYxhFkaQ4hvyI8Gdr1ip8kkedR8gBuOiRtc";
+const AV_DEF={gym:{on:true,hora:"17:00"},comida:{on:true,hora:"21:30"},peso:{on:true,dia:1,hora:"08:00"}};
+function avisosPrefs(){ const g=D.avisos||{}; return {gym:{...AV_DEF.gym,...(g.gym||{})},comida:{...AV_DEF.comida,...(g.comida||{})},peso:{...AV_DEF.peso,...(g.peso||{})}}; }
+const esIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const enPantallaInicio=()=>window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const pushPosible=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+function b64aBytes(s){ const p="=".repeat((4-s.length%4)%4), b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/")); return Uint8Array.from(b,c=>c.charCodeAt(0)); }
+async function suscripcionActual(){ try{ const r=await navigator.serviceWorker.getRegistration(); return r?await r.pushManager.getSubscription():null; }catch(e){ return null; } }
+let avisosDias="";
+async function guardarAvisosNube(sub){
+  if(!sb||!sbUser||!sub) return false;
+  const j=sub.toJSON();
+  const {error}=await sb.from("avisos_push").upsert({endpoint:j.endpoint,user_id:sbUser.id,suscripcion:j,
+    zona:Intl.DateTimeFormat().resolvedOptions().timeZone||"Europe/Madrid",prefs:avisosPrefs(),dias_gym:DIAS.map(d=>WD[d]),actualizado:new Date().toISOString()});
+  if(error){ console.warn(error); return false; }
+  avisosDias=DIAS.join(); return true;
+}
+async function sincronizarAvisos(){ if(!pushPosible()||avisosDias===DIAS.join()) return; const s=await suscripcionActual(); if(s) await guardarAvisosNube(s); }
+function avisosHTML(){
+  const p=avisosPrefs(), DSEM=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+  const dias=DIAS.join(", ").replace(/, ([^,]*)$/," y $1");
+  const fila=(k,titulo,sub,extra="")=>`<div class="av-fila"><label><input type="checkbox" id="av-${k}-on" ${p[k].on?"checked":""}><span>${titulo}<div class="note">${sub}</div></span></label><div class="av-ctrl">${extra}<input type="time" id="av-${k}-hora" value="${esc(p[k].hora)}"></div></div>`;
+  let h=`<div class="card" id="avisos-card"><div class="h2">Avisos</div>`;
+  if(!sbUser) return h+`<div class="note">Entra con tu cuenta para activar los avisos.</div></div>`;
+  if(esIOS()&&!enPantallaInicio()){
+    return h+`<div class="note">En iPhone, los avisos solo funcionan con la app <b>añadida a la pantalla de inicio</b> (iOS 16.4 o posterior):</div>
+      <ol class="note" style="margin:8px 0;padding-left:20px;line-height:1.6"><li>En Safari pulsa <b>Compartir</b> → <b>Añadir a pantalla de inicio</b>.</li><li>Abre RoBalance desde ese icono.</li><li>Vuelve aquí, a <b>Ajustes → Avisos</b>, y actívalos.</li></ol></div>`;
+  }
+  if(!pushPosible()) return h+`<div class="note">Este navegador no admite avisos. En Android usa Chrome; en iPhone, Safari con la app en la pantalla de inicio.</div></div>`;
+  return h+`<div class="note" style="margin-bottom:6px">Elige qué avisos quieres y a qué hora. Te llegan aunque la app esté cerrada.</div>
+    ${fila("gym","🏋️ Hoy toca gimnasio",esc(dias))}
+    ${fila("comida","🍽️ Apunta lo que has comido","Todos los días")}
+    ${fila("peso","⚖️ Pésate en ayunas","El día que elijas, al levantarte",`<select id="av-peso-dia">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${+p.peso.dia===d?"selected":""}>${DSEM[d]}</option>`).join("")}</select>`)}
+    <div id="av-estado" class="note" style="margin-top:10px">Comprobando…</div>
+    <div class="btns"><button class="btn pri" id="av-activar">Activar avisos en este móvil</button><button class="btn hidden" id="av-probar">Enviar aviso de prueba</button><button class="btn danger hidden" id="av-quitar">Desactivar en este móvil</button></div></div>`;
+}
+async function pintarEstadoAvisos(){
+  const e=$("#av-estado"); if(!e) return;
+  const s=await suscripcionActual(), perm=Notification.permission;
+  if(perm==="denied"){ e.innerHTML="Has bloqueado los avisos para RoBalance. Para activarlos, permítelos en los ajustes del móvil (Notificaciones → RoBalance)."; return; }
+  e.textContent=s?"✅ Avisos activados en este móvil.":"Los avisos están desactivados en este móvil.";
+  $("#av-activar").textContent=s?"Guardar cambios":"Activar avisos en este móvil";
+  $("#av-probar").classList.toggle("hidden",!s); $("#av-quitar").classList.toggle("hidden",!s);
+}
+function leerPrefsAvisos(){
+  const g=k=>({on:$(`#av-${k}-on`).checked,hora:$(`#av-${k}-hora`).value||AV_DEF[k].hora});
+  D.avisos={gym:g("gym"),comida:g("comida"),peso:{...g("peso"),dia:+$("#av-peso-dia").value}}; persist();
+}
+async function accionAvisos(id,b){
+  b.disabled=true;
+  try{
+    if(id==="av-activar"){
+      leerPrefsAvisos();
+      if(await Notification.requestPermission()!=="granted"){ toast("Sin permiso no se pueden enviar avisos",true); return; }
+      const reg=await navigator.serviceWorker.ready;
+      const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64aBytes(VAPID_PUBLIC)});
+      toast(await guardarAvisosNube(sub)?"Avisos guardados ✅":"No se pudieron guardar los avisos. Revisa la conexión.",false);
+    } else if(id==="av-quitar"){
+      const s=await suscripcionActual(); if(s){ await sb.from("avisos_push").delete().eq("endpoint",s.endpoint); await s.unsubscribe(); }
+      toast("Avisos desactivados en este móvil");
+    } else if(id==="av-probar"){
+      const s=await suscripcionActual(), {data}=await sb.auth.getSession();
+      const r=await fetch(`${SUPABASE_URL}/functions/v1/enviar-avisos?prueba=${encodeURIComponent(s.endpoint)}`,{headers:{Authorization:"Bearer "+data.session.access_token,apikey:SUPABASE_ANON_KEY}});
+      toast(r.ok?"Aviso de prueba enviado: llegará en unos segundos":"No se pudo enviar la prueba (¿está creada la función de avisos?)",!r.ok);
+    }
+  }catch(err){ console.warn(err); toast("No se pudo completar: "+(err.message||err),true); }
+  finally{ b.disabled=false; pintarEstadoAvisos(); }
+}
 function cuentaHTML(){
   if(!NUBE_OK||!sb||!sbUser) return "";
   const plan=planTexto();
@@ -1866,8 +1942,9 @@ function renderSettings(){
   h+=`<div class="card"><div class="h2">Comidas favoritas</div><div class="note" style="margin-bottom:8px">Aparecen como botones rápidos en Calorías. Añade nuevas desde Calorías → "Añadir otra comida" marcando "Guardar como favorita".</div>
     ${D.favoritos.map(f=>`<div class="li"><div>${esc(f.nombre)}<div class="m">${fmtK(f.kcal)} kcal · ${fmtK(f.prot||0)} g proteína</div></div><button class="btn danger sm" data-delfav="${esc(f.id)}">✕</button></div>`).join("")||'<div class="empty">Sin favoritas.</div>'}
     <button class="btn" id="fav-reset" style="margin-top:10px">Añadir comidas de ejemplo (plan de volumen)</button></div>`;
+  h+=avisosHTML();
   h+=cuentaHTML();
-  $("#tab-ajustes").innerHTML=h;
+  $("#tab-ajustes").innerHTML=h; pintarEstadoAvisos();
 }
 $("#tab-ajustes").addEventListener("input",e=>{
   const t=e.target;
@@ -1893,6 +1970,7 @@ $("#tab-ajustes").addEventListener("click",e=>{
     np.fuenteAct=g("fuenteAct"); np.relojGym=$("#p-relojGym").checked;
     D.perfil={...D.perfil,...np}; commit(); toast("Perfil guardado");
   } else if(b.id&&b.id.startsWith("nube-")){ accionCuenta(b.id,b);
+  } else if(b.id&&b.id.startsWith("av-")){ accionAvisos(b.id,b);
   } else if(b.id==="wz-open"){ abrirWizard();
   } else if(b.dataset.plantilla){
     if(!armed(b,"¿Seguro? Pulsa otra vez")) return;
