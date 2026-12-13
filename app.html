@@ -495,7 +495,7 @@ function parseNumES(s){
 }
 function addDays(f,n){ const d=new Date(f+"T12:00"); d.setDate(d.getDate()+n); return d.toLocaleDateString("sv"); }
 function weekStart(f){ const d=new Date(f+"T12:00"); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d.toLocaleDateString("sv"); }
-function toast(msg,err){ const t=$("#toast"); t.textContent=msg; t.className=err?"err":""; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",2600); }
+function toast(msg,err){ const t=$("#toast"); t.textContent=msg; t.className=err?"err":""; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",err?8000:2600); }
 function setStatus(kind,msg){ const s=$("#status"); if(!s) return; s.className="chip "+kind; s.textContent=msg; }
 function lsGet(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); return true; }catch(e){ return false; } }
@@ -1741,7 +1741,8 @@ async function accionAvisos(id,b){
     } else if(id==="av-probar"){
       const s=await suscripcionActual(), {data}=await sb.auth.getSession();
       const r=await fetch(`${SUPABASE_URL}/functions/v1/enviar-avisos?prueba=${encodeURIComponent(s.endpoint)}`,{headers:{Authorization:"Bearer "+data.session.access_token,apikey:SUPABASE_ANON_KEY}});
-      toast(r.ok?"Aviso de prueba enviado: llegará en unos segundos":"No se pudo enviar la prueba (¿está creada la función de avisos?)",!r.ok);
+      if(r.ok) toast("Aviso de prueba enviado: llegará en unos segundos");
+      else { let m=""; try{ const j=await r.json(); m=j.error||""; }catch(e){} toast(`No se pudo enviar la prueba (${r.status})${m?": "+m:""}`,true); }
     }
   }catch(err){ console.warn(err); toast("No se pudo completar: "+(err.message||err),true); }
   finally{ b.disabled=false; pintarEstadoAvisos(); }
