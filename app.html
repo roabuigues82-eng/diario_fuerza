@@ -566,7 +566,20 @@ function pendientesSemana(){
   const wk=weekStart(hoy()), hechos=new Set(D.sesiones.filter(s=>weekStart(s.fecha)===wk).map(s=>s.dia));
   return DIAS.filter(d=>!hechos.has(d));
 }
+/* Rutinas que faltaron la semana pasada (solo si esa semana se entrenó algún día) */
+function faltasSemanaPasada(){
+  const wk=weekStart(hoy()), prev=weekStart(addDays(wk,-1));
+  const hechos=D.sesiones.filter(s=>weekStart(s.fecha)===prev).map(s=>s.dia);
+  if(!hechos.length) return [];
+  return DIAS.filter(d=>!hechos.includes(d));
+}
+function recuperarPendiente(){
+  const r=D.recuperar, wk=weekStart(hoy());
+  if(!r||r.semana!==wk||!D.rutina[r.dia]) return null;
+  return D.sesiones.some(s=>weekStart(s.fecha)===wk&&s.dia===r.dia&&(s.creado||0)>=(r.ts||0))?null:r.dia;
+}
 function defaultDay(){
+  const rec=recuperarPendiente(); if(rec) return rec;
   const hoyNom=DIAS.find(d=>WD[d]===new Date().getDay()), pend=pendientesSemana();
   if(hoyNom&&pend.includes(hoyNom)) return hoyNom;
   if(pend.length) return pend[0];
@@ -593,7 +606,7 @@ function renderTrain(){
   syncFormWithRoutine();
   const R=D.rutina[form.dia];
   const hoyEntreno=DIAS.some(d=>WD[d]===new Date().getDay());
-  let h=(form.id?"":descansoHTML(hoyEntreno)+coachHTML())+`<div class="card ${form.id?"editing":""}">
+  let h=(form.id?"":recuperarHTML()+descansoHTML(hoyEntreno)+coachHTML())+`<div class="card ${form.id?"editing":""}">
     ${form.id?`<div class="note" style="color:var(--warm);margin-bottom:8px">Editando la sesión del ${fmtF(form.fecha)}</div>`:""}
     <div class="row" style="justify-content:space-between">
       <div class="seg">${DIAS.map(d=>`<button data-dia="${d}" class="${d===form.dia?"on":""}">${d}</button>`).join("")}</div>
@@ -758,6 +771,17 @@ function coachTips(){
   if(p.fuenteAct==="salud"&&hora>=20&&!(dia(today).salud&&dia(today).salud.ts)) tips.push({t:"info",h:"📲 Ejecuta el atajo <b>Salud → Diario</b> y pega tus datos para calcular el gasto de hoy.",btn:{attr:'data-go="calorias"',txt:"Ir a Calorías"}});
   return tips;
 }
+function recuperarHTML(){
+  const wk=weekStart(hoy());
+  if(D.decisionSemana===wk) return "";
+  if(D.sesiones.some(s=>weekStart(s.fecha)===wk)) return "";   // ya empezó la semana: no se pregunta
+  const f=faltasSemanaPasada(); if(!f.length) return "";
+  const d=f[0], R=D.rutina[d];
+  return `<div class="card"><div class="h2">La semana pasada te faltó ${esc(d)}</div>
+    <div class="note">${esc(R.enfoque)}. ¿Quieres hacerla esta semana o la saltas?</div>
+    <div class="btns"><button class="btn pri" data-recuperar="${esc(d)}">Hacerla esta semana</button><button class="btn" data-saltar="1">Saltarla</button></div>
+    <div class="note" style="margin-top:8px">Si la haces, empiezas la semana por esa rutina y sigues con el orden normal. Si la saltas, la semana empieza como siempre.</div></div>`;
+}
 function descansoHTML(hoyEntreno){
   const c=calc(hoy());
   const resumen=`<div class="bal" style="margin:10px 0 4px">
@@ -784,6 +808,8 @@ function coachHTML(){
 }
 function coachClick(b){
   if(b.dataset.go){ showTab(b.dataset.go); window.scrollTo(0,0); return true; }
+  if(b.dataset.recuperar){ const d=b.dataset.recuperar; D.decisionSemana=weekStart(hoy()); D.recuperar={semana:D.decisionSemana,dia:d,ts:Date.now()}; commit(); form=newForm(d,hoy()); saveDraft(); renderTrain(); toast(`Esta semana empiezas por ${d}`); return true; }
+  if(b.dataset.saltar){ D.decisionSemana=weekStart(hoy()); D.recuperar=null; commit(); form=newForm(defaultDay(),hoy()); renderTrain(); toast("Saltada. La semana empieza como siempre"); return true; }
   if(b.dataset.entrenahoy){ const d=b.dataset.entrenahoy; if(D.rutina[d]){ form=newForm(d,hoy()); saveDraft(); renderTrain(); setTimeout(()=>{ const el=document.querySelector("#tab-entrenar .enfoque"); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },60); } return true; }
   if(b.dataset.gocal){ calFecha=hoy(); showTab("calorias"); setTimeout(()=>{ const el=document.getElementById(b.dataset.gocal); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },60); return true; }
   if(b.dataset.coach){ const v=+b.dataset.coach; D.perfil.objKcal=Math.max(kcalMinSegura(pesoEn(hoy())),(+D.perfil.objKcal||2400)+v); D.perfil.ultimoAjuste=hoy(); commit(); toast(`Objetivo: ${fmtK(D.perfil.objKcal)} kcal/día`); return true; }
