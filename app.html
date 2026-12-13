@@ -630,7 +630,7 @@ function renderTrain(){
         <div class="target">${ex.unidad==="min"?`${ex.reps} min`:`${ex.series}×${ex.reps}${ex.unidad==="s"?" s":""} · RIR ${ex.rir}`}</div>
       </div>
       ${ex.tip?`<details class="note" style="margin-top:4px"><summary style="cursor:pointer">Cómo se hace</summary><div style="margin-top:4px;color:var(--text)">${esc(ex.tip)}</div></details>`:""}
-      <div class="hint">${last?`Última (${fmtF(last.fecha)}): <b>${last.sets.map(s=>`${fmtKg(s.kg)}×${s.reps}`).join(" · ")}</b><br><span class="sug">${esc(sug.txt)}</span>`:(ex.unidad==="s"?`Primera vez: aguanta con buena técnica y apunta los segundos (objetivo ${ex.reps} s). En kg pon 0.`:!(+ex.inc)?`Primera vez: haz las repeticiones con buena técnica. En kg pon 0.`:`Primera vez: elige un peso con el que llegues a las ${ex.reps} repeticiones pudiendo hacer ${ex.rir} más.`)}</div>
+      <div class="hint">${last?`Última (${fmtF(last.fecha)}): <b>${last.sets.map(s=>fmtSerie(ex.id,s)).join(" · ")}</b><br><span class="sug">${esc(sug.txt)}</span>`:(ex.unidad==="s"?`Primera vez: aguanta con buena técnica y apunta los segundos (objetivo ${ex.reps} s). En kg pon 0.`:!(+ex.inc)?`Primera vez: haz las repeticiones con buena técnica. En kg pon 0.`:`Primera vez: elige un peso con el que llegues a las ${ex.reps} repeticiones pudiendo hacer ${ex.rir} más.`)}</div>
       <div class="sets"><div></div><div class="lbl">${ex.unidad==="min"?"nivel":"kg"}</div><div class="lbl">${ex.unidad==="s"?"segundos":ex.unidad==="min"?"minutos":"reps"}</div>${rows}</div>
       <div class="btns">
         ${last?`<button class="btn" data-fill="${ex.id}" data-mode="last">Repetir última</button>`:""}
@@ -1197,7 +1197,6 @@ function baseOpts(unit){ return {responsive:true,maintainAspectRatio:false,inter
   scales:{x:{ticks:{color:"#8d9491"},grid:gridOpts},y:{ticks:{color:"#8d9491"},grid:gridOpts,beginAtZero:unit==="kcal"}}}; }
 let progEx=null;
 function esCardio(id){ const e=EX()[id]; return !!(e&&e.unidad==="min"); }
-function volSets(sets){ return Object.entries(sets||{}).filter(([id])=>!esCardio(id)).flatMap(([,a])=>a).reduce((a,x)=>a+(x.kg||0)*(x.reps||0),0); }
 /* ¿Cómo va cada ejercicio? Compara la última sesión con las anteriores */
 function marcaSesion(x){ const rm=x.rm||0; return rm>0?rm:Math.max(...x.sets.map(s=>+s.reps||0)); }
 function estadoEjerciciosHTML(){
@@ -1241,6 +1240,13 @@ function pintarSeriesMusculo(){
   mkChart("c-mus",{type:"bar",data:{labels:ms,datasets:[{label:"Series",data:ms.map(m=>c[m]),
     backgroundColor:ms.map(m=>c[m]<8?"#ff8a3d":c[m]>20?"#8a9196":"#c8f53a"),borderRadius:6}]},
     options:{...baseOpts("series"),indexAxis:"y",plugins:{legend:{display:false},tooltip:{callbacks:{label:t=>`${t.parsed.x} series`}}},scales:{x:{beginAtZero:true,ticks:{color:"#8d9491",precision:0},grid:gridOpts},y:{ticks:{color:"#c9cec9"},grid:{display:false}}}}});
+}
+/* Cómo se lee una serie según el tipo de ejercicio */
+function fmtSerie(id,s){
+  const e=EX()[id]||D.archivo[id]||{}, kg=+s.kg||0, reps=s.reps===""||s.reps==null?"–":s.reps;
+  if(e.unidad==="min") return `${reps} min${kg?` (nivel ${fmtKg(kg)})`:""}`;
+  if(e.unidad==="s") return `${reps} s${kg?` con ${fmtKg(kg)} kg`:""}`;
+  return kg?`${fmtKg(kg)} kg × ${reps}`:`${reps} reps`;
 }
 function exHistory(id){
   return sortedSessions().filter(s=>s.sets&&s.sets[id]&&s.sets[id].length).map(s=>{
@@ -1291,8 +1297,8 @@ function renderProgress(){
       <div class="kpi"><div class="k">Progreso 1RM</div><div class="v ${pct>0?"up":pct<0?"down":""}">${pct==null?"–":(pct>0?"+":"")+fmtKg(r1(pct))+" %"}</div><div class="d">desde ${fmtF(first.fecha)}</div></div>
     </div>
     <div class="card"><div class="h2">Fuerza en el tiempo</div><div class="chart-box"><canvas id="c-ex"></canvas></div></div>
-    <div class="card"><div class="h2">Detalle</div><table><thead><tr><th>Fecha</th><th>Series</th><th class="n">Volumen</th><th class="n">1RM est.</th></tr></thead><tbody>
-      ${[...hist].reverse().map(x=>`<tr><td>${fmtF(x.fecha)}</td><td>${x.sets.map(s=>`${fmtKg(s.kg)}×${s.reps}`).join(" · ")}</td><td class="n">${fmtK(x.vol)} kg</td><td class="n">${fmtKg(r1(x.rm))}</td></tr>`).join("")}
+    <div class="card"><div class="h2">Detalle</div><table><thead><tr><th>Fecha</th><th>Series</th><th class="n">Fuerza est.</th></tr></thead><tbody>
+      ${[...hist].reverse().map(x=>`<tr><td>${fmtF(x.fecha)}</td><td>${x.sets.map(s=>fmtSerie(progEx,s)).join(" · ")}</td><td class="n">${x.rm>0?fmtKg(r1(x.rm))+" kg":"–"}</td></tr>`).join("")}
     </tbody></table></div>`;
   }
   h+=estadoEjerciciosHTML()+seriesMusculoHTML();
@@ -1405,10 +1411,10 @@ function renderHistory(){
     <div id="imp-box"></div>`;
   if(!ses.length) h+=`<div class="card"><div class="empty">Todavía no hay sesiones. ¡Empieza en la pestaña Entrenar!</div></div>`;
   ses.forEach(s=>{
-    const vol=volSets(s.sets);
+    const nEx=Object.keys(s.sets||{}).length, nSer=Object.values(s.sets||{}).reduce((t,a)=>t+a.length,0);
     h+=`<div class="card">
-      <div class="ex-head"><div><span class="ex-name">${fmtF(s.fecha)} · ${esc(s.dia)}</span></div><div class="target">${fmtK(vol)} kg</div></div>
-      <div style="margin-top:6px">${Object.entries(s.sets||{}).map(([id,arr])=>`<div class="hist-ex"><b>${esc(exm[id]?.nombre||id)}</b> — ${arr.map(x=>`${fmtKg(x.kg)}×${x.reps}`).join(" · ")}</div>`).join("")}</div>
+      <div class="ex-head"><div><span class="ex-name">${fmtF(s.fecha)} · ${esc(s.dia)}</span></div><div class="target">${nEx} ejercicio${nEx===1?"":"s"} · ${nSer} series</div></div>
+      <div style="margin-top:6px">${Object.entries(s.sets||{}).map(([id,arr])=>`<div class="hist-ex"><b>${esc(exm[id]?.nombre||id)}</b> — ${arr.map(x=>fmtSerie(id,x)).join(" · ")}</div>`).join("")}</div>
       ${s.notas?`<div class="note" style="margin-top:6px">📝 ${esc(s.notas)}</div>`:""}
       <div class="btns"><button class="btn" data-edit="${esc(s.id)}">Editar</button><button class="btn danger" data-del="${esc(s.id)}">Borrar</button></div>
     </div>`;
